@@ -17,10 +17,15 @@ export const env = Object.freeze({
   dbSsl: process.env.DB_SSL === 'true',
   dbPoolMax: integerSetting('DB_POOL_MAX', 10, 1, 100),
   jwtSecret: process.env.JWT_SECRET || '',
-  cookieSameSite: process.env.COOKIE_SAME_SITE || 'lax',
+  cookieSameSite: process.env.COOKIE_SAME_SITE || (process.env.NODE_ENV === 'production' ? 'none' : 'lax'),
   shortUrlOrigin: process.env.SHORT_URL_ORIGIN || `http://localhost:${process.env.PORT || 3000}`
 });
 
 if (!['lax', 'strict', 'none'].includes(env.cookieSameSite)) {
   throw new Error('COOKIE_SAME_SITE must be lax, strict, or none');
+}
+
+// Cross-site auth cookies require SameSite=None and Secure.
+if (env.nodeEnv === 'production' && env.cookieSameSite !== 'none') {
+  throw new Error('COOKIE_SAME_SITE must be none in production for Vercel to Render authentication');
 }

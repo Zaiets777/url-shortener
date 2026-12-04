@@ -13,6 +13,8 @@ import { openapi, swaggerHtml } from './docs/openapi.js';
 export function createApp({ dbCheck = checkDatabaseConnection } = {}) {
   const app = express();
   app.disable('x-powered-by');
+  // Render terminates HTTPS at its proxy. Trust one proxy hop for req.secure.
+  app.set('trust proxy', 1);
   app.use(cors({ origin: allowedCorsOrigins(env.frontendUrl), credentials: true, optionsSuccessStatus: 204 }));
   app.use(express.json({ limit: '100kb' }));
   app.use(parseCookies);

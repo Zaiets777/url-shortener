@@ -52,3 +52,23 @@ test('malformed JSON returns 400 with centralized error handler', async () => {
     assert.equal(typeof (await response.json()).message, 'string');
   });
 });
+
+test('Render proxy trust, strict CORS allowlist, and credentialed preflight', async () => {
+  const app = createApp({ dbCheck: async () => {} });
+  assert.equal(app.get('trust proxy'), 1);
+  await withServer(app, async (base) => {
+    const preflight = await fetch(`${base}/api/v1/auth/login`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://localhost:5173',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type'
+      }
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+    assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+    const denied = await fetch(`${base}/api/v1/health`, { headers: { Origin: 'https://evil.example' } });
+    assert.notEqual(denied.headers.get('access-control-allow-origin'), 'https://evil.example');
+  });
+});
