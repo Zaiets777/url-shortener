@@ -334,3 +334,14 @@ npm run test:coverage
 ```
 
 `test:coverage` fails unless Node's native *line* coverage across the backend meets **70%** (Node >=20). The test command does not need live Neon: DB model interactions are mocked. The public short link mapping `shortCode → link ID` uses an in-process bounded 30-second TTL cache (max 2,000 items) so repeat requests can skip a separate SELECT. Every real GET still executes an atomic PostgreSQL UPDATE + click-event INSERT and returns an uncached HTTP 302 (`Cache-Control: no-store`), preserving per-visit analytics. If a cached link is deleted or expires, it is rechecked against the database. On distributed Render instances, caches are per process (not shared).
+
+
+## Issue #30 — Production deployment (Render / Neon / Vercel)
+
+- **Render Web Service:** GitHub repository `Zaiets777/url-shortener`, branch `main`, Root Directory `backend`, build `npm ci`, start `npm start`; select the plan intentionally.
+- **Render → Environment:** set `NODE_ENV=production`, `FRONTEND_URL=https://url-shortener-zaiets.vercel.app`, `COOKIE_SAME_SITE=none`, `SHORT_URL_ORIGIN=https://url-shortener-liei.onrender.com`, and your *private* `DATABASE_URL` (Neon) and `JWT_SECRET` (random >= 32 characters). Set `DB_POOL_MAX=5` as desired. Render provides `PORT` (do not override unless necessary).
+- Express trusts **one Render proxy** (`app.set('trust proxy', 1)`); production session cookies use `HttpOnly; Secure; SameSite=None`. CORS echoes only configured origins and permits credentials, never `*`.
+- **Public checks after deploy:** `GET https://url-shortener-liei.onrender.com/api/v1/health`, `GET https://url-shortener-liei.onrender.com/api/v1/health/db`, and `GET https://url-shortener-liei.onrender.com/api/docs` (interactive Swagger). OpenAPI JSON: `/api/v1/openapi.json`. These URLs are known deployment targets; verify their actual HTTP responses.
+- **Frontend (Vercel):** `VITE_API_BASE_URL=https://url-shortener-liei.onrender.com/api/v1`, `VITE_SHORT_URL_ORIGIN=https://url-shortener-liei.onrender.com`, `VITE_DEMO_MODE=false`; rebuild frontend after changing `VITE_*` values.
+- **Tests:** run `npm ci && npm test && npm run test:coverage` from `backend/`; confirm zero failed tests and >=70% line coverage.
+- **Security:** no `.env`, Neon credentials, JWT secrets or browser session cookies in Git. Check `git ls-files backend/.env`. Because `SameSite=None` allows cross-site cookies, consider CSRF protection (e.g., explicit CSRF token or strict Origin validation for state-changing requests) before production use with real users. Third-party cookie restrictions may block cross-site auth in some browsers; same-site custom domains or a same-origin proxy are a more robust long-term solution.
